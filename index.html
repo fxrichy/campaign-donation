@@ -3,14 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Join the Movement | Campaign 2026</title>
+    <title>Support the Campaign | Live Donations</title>
+    <meta name="description" content="Real-time campaign donations. Every contribution brings change.">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://js.stripe.com/v3/"></script>
+    <script src="https://js.paystack.co/v1/inline.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
         
         * {
             font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
         }
         
         /* Animated Gradient Background */
@@ -40,6 +44,12 @@
             border: 1px solid rgba(255, 255, 255, 0.2);
         }
         
+        .glass-white {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        
         /* Live Pulse Animation */
         .live-indicator {
             animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
@@ -55,14 +65,69 @@
             font-variant-numeric: tabular-nums;
         }
         
-        /* Progress Bar Animation */
+        /* Progress Bar */
         .progress-fill {
             transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
         }
         
-        /* Donor Scroll Animation */
+        /* Amount Button Selected */
+        .amount-btn.selected {
+            background: white;
+            color: #1e3a5f;
+            border-color: white;
+        }
+        
+        /* Modal */
+        .modal-overlay {
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .modal-overlay.open {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .modal-content {
+            transform: scale(0.9) translateY(20px);
+            transition: all 0.3s ease;
+        }
+        
+        .modal-overlay.open .modal-content {
+            transform: scale(1) translateY(0);
+        }
+        
+        /* Loading Spinner */
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Confetti */
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            pointer-events: none;
+            z-index: 9999;
+        }
+        
+        /* Recent Donations Scroll */
         .donor-scroll {
-            animation: scrollUp 20s linear infinite;
+            animation: scrollUp 25s linear infinite;
+        }
+        
+        .donor-scroll:hover {
+            animation-play-state: paused;
         }
         
         @keyframes scrollUp {
@@ -70,48 +135,9 @@
             100% { transform: translateY(-50%); }
         }
         
-        /* Button Hover Effects */
-        .btn-primary {
-            position: relative;
-            overflow: hidden;
-            transition: all 0.3s ease;
-        }
-        
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 40px rgba(37, 99, 235, 0.4);
-        }
-        
-        .btn-primary::after {
-            content: '';
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 0;
-            height: 0;
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 50%;
-            transform: translate(-50%, -50%);
-            transition: width 0.6s ease, height 0.6s ease;
-        }
-        
-        .btn-primary:hover::after {
-            width: 300px;
-            height: 300px;
-        }
-        
-        /* Confetti Animation */
-        .confetti {
-            position: fixed;
-            width: 10px;
-            height: 10px;
-            pointer-events: none;
-            z-index: 1000;
-        }
-        
         /* Toast Notification */
         .toast {
-            animation: slideIn 0.4s ease, fadeOut 0.4s ease 4.6s;
+            animation: slideIn 0.4s ease, fadeOut 0.4s ease 4.6s forwards;
         }
         
         @keyframes slideIn {
@@ -124,24 +150,31 @@
             to { opacity: 0; }
         }
         
-        /* Stats Card Hover */
-        .stat-card {
+        /* Payment Method Toggle */
+        .payment-toggle {
             transition: all 0.3s ease;
         }
         
-        .stat-card:hover {
-            transform: translateY(-5px);
-            background: rgba(255, 255, 255, 0.15);
+        .payment-toggle.active {
+            background: white;
+            color: #1e3a5f;
         }
         
-        /* Input Focus */
-        input:focus, select:focus {
-            outline: none;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3);
+        /* Card Element Styling */
+        .StripeElement {
+            background: white;
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid #e5e7eb;
+        }
+        
+        .StripeElement--focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
         }
     </style>
 </head>
-<body class="text-white min-h-screen overflow-x-hidden">
+<body class="text-white min-h-screen">
     <!-- Background -->
     <div class="gradient-bg"></div>
     
@@ -150,231 +183,221 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-16">
                 <div class="flex items-center gap-2">
-                    <span class="text-2xl font-bold tracking-tight">CAMPAIGN 2026</span>
+                    <span class="text-2xl font-bold tracking-tight">CAMPAIGN 2027</span>
                 </div>
                 <div class="flex items-center gap-4">
                     <div class="hidden sm:flex items-center gap-2 text-sm">
                         <span class="w-2 h-2 bg-green-400 rounded-full live-indicator"></span>
                         <span class="text-green-400 font-medium">LIVE</span>
                     </div>
-                    <button class="btn-primary bg-white text-blue-900 px-6 py-2 rounded-full font-semibold text-sm">
-                        Donate Now
-                    </button>
                 </div>
             </div>
         </div>
     </header>
 
     <!-- Main Content -->
-    <main class="pt-24 pb-16">
-        <!-- Hero Section -->
-        <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-            <div class="text-center">
-                <h1 class="text-4xl sm:text-5xl lg:text-7xl font-bold mb-6 leading-tight">
-                    Join the Movement for
-                    <span class="text-yellow-300">Change</span>
-                </h1>
-                <p class="text-lg sm:text-xl text-blue-100 max-w-2xl mx-auto mb-8">
-                    Real change happens when we come together. Your donation powers our campaign to build a better future for everyone.
-                </p>
-                
-                <!-- Live Stats Bar -->
-                <div class="glass rounded-2xl p-6 sm:p-8 max-w-4xl mx-auto">
-                    <div class="flex items-center justify-center gap-2 mb-4">
-                        <span class="w-3 h-3 bg-green-400 rounded-full live-indicator"></span>
-                        <span class="text-green-400 font-semibold text-sm uppercase tracking-wider">Live Updates</span>
-                    </div>
-                    
-                    <!-- Main Counter -->
-                    <div class="mb-6">
-                        <p class="text-blue-200 text-sm uppercase tracking-wider mb-2">Total Raised</p>
-                        <div class="text-5xl sm:text-7xl lg:text-8xl font-bold counter" id="totalRaised">
-                            $<span id="counterValue">2,847,392</span>
+    <main class="pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+        <div class="max-w-6xl mx-auto">
+            <div class="grid lg:grid-cols-5 gap-8">
+                <!-- Left Column - Live Stats (3 cols) -->
+                <div class="lg:col-span-3">
+                    <!-- Live Stats Card -->
+                    <div class="glass rounded-3xl p-6 sm:p-8 mb-8">
+                        <div class="flex items-center justify-center gap-2 mb-6">
+                            <span class="w-3 h-3 bg-green-400 rounded-full live-indicator"></span>
+                            <span class="text-green-400 font-semibold text-sm uppercase tracking-wider">Live Donations</span>
+                        </div>
+                        
+                        <!-- Main Counter -->
+                        <div class="text-center mb-8">
+                            <p class="text-blue-200 text-sm uppercase tracking-wider mb-2">Total Raised</p>
+                            <div class="text-5xl sm:text-7xl font-bold counter" id="totalRaised">
+                                $<span id="counterValue">0</span>
+                            </div>
+                            <!-- NGN Equivalent -->
+                            <div class="text-blue-200 text-lg mt-2">≈ ₦<span id="ngnValue">0</span> NGN</div>
+                        </div>
+                        
+                        <!-- Progress Bar -->
+                        <div class="mb-6">
+                            <div class="flex justify-between text-sm mb-2">
+                                <span class="text-blue-200">of $5,000,000 goal</span>
+                                <span class="font-semibold" id="percentageText">0%</span>
+                            </div>
+                            <div class="h-4 bg-white/20 rounded-full overflow-hidden">
+                                <div class="h-full bg-gradient-to-r from-yellow-400 to-yellow-300 progress-fill rounded-full" id="progressBar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        
+                        <!-- Stats Grid -->
+                        <div class="grid grid-cols-3 gap-4">
+                            <div class="text-center glass rounded-xl p-4">
+                                <div class="text-2xl sm:text-3xl font-bold" id="donorCount">0</div>
+                                <div class="text-xs text-blue-200">Donors</div>
+                            </div>
+                            <div class="text-center glass rounded-xl p-4">
+                                <div class="text-2xl sm:text-3xl font-bold" id="avgDonation">$0</div>
+                                <div class="text-xs text-blue-200">Avg</div>
+                            </div>
+                            <div class="text-center glass rounded-xl p-4">
+                                <div class="text-2xl sm:text-3xl font-bold" id="topDonation">$0</div>
+                                <div class="text-xs text-blue-200">Top</div>
+                            </div>
                         </div>
                     </div>
                     
-                    <!-- Progress Bar -->
-                    <div class="mb-4">
-                        <div class="flex justify-between text-sm mb-2">
-                            <span class="text-blue-200">of $5,000,000 goal</span>
-                            <span class="font-semibold" id="percentageText">57%</span>
+                    <!-- Donation Form -->
+                    <div class="glass rounded-3xl p-6 sm:p-8">
+                        <h2 class="text-2xl font-bold mb-6 text-center">Make a Donation</h2>
+                        
+                        <!-- Payment Method Toggle -->
+                        <div class="flex rounded-full bg-white/10 p-1 mb-6">
+                            <button 
+                                onclick="setPaymentMethod('card')" 
+                                id="cardBtn"
+                                class="payment-toggle active flex-1 py-2 px-4 rounded-full text-sm font-semibold transition-all"
+                            >
+                                💳 Card (USD)
+                            </button>
+                            <button 
+                                onclick="setPaymentMethod('paystack')" 
+                                id="paystackBtn"
+                                class="payment-toggle flex-1 py-2 px-4 rounded-full text-sm font-semibold transition-all"
+                            >
+                                🇳🇬 Paystack (NGN)
+                            </button>
                         </div>
-                        <div class="h-4 bg-white/20 rounded-full overflow-hidden">
-                            <div class="h-full bg-gradient-to-r from-yellow-400 to-yellow-300 progress-fill rounded-full" id="progressBar" style="width: 57%"></div>
+                        
+                        <!-- Amount Selection -->
+                        <div class="grid grid-cols-3 gap-3 mb-6">
+                            <button onclick="selectAmount(25)" class="amount-btn glass py-4 rounded-xl font-semibold transition-all hover:bg-white/20" data-amount="25">
+                                <span class="currency-usd">$25</span>
+                                <span class="currency-ngn hidden">₦12,500</span>
+                            </button>
+                            <button onclick="selectAmount(50)" class="amount-btn glass py-4 rounded-xl font-semibold transition-all hover:bg-white/20" data-amount="50">
+                                <span class="currency-usd">$50</span>
+                                <span class="currency-ngn hidden">₦25,000</span>
+                            </button>
+                            <button onclick="selectAmount(100)" class="amount-btn glass py-4 rounded-xl font-semibold transition-all hover:bg-white/20 selected" data-amount="100">
+                                <span class="currency-usd">$100</span>
+                                <span class="currency-ngn hidden">₦50,000</span>
+                            </button>
+                            <button onclick="selectAmount(250)" class="amount-btn glass py-4 rounded-xl font-semibold transition-all hover:bg-white/20" data-amount="250">
+                                <span class="currency-usd">$250</span>
+                                <span class="currency-ngn hidden">₦125,000</span>
+                            </button>
+                            <button onclick="selectAmount(500)" class="amount-btn glass py-4 rounded-xl font-semibold transition-all hover:bg-white/20" data-amount="500">
+                                <span class="currency-usd">$500</span>
+                                <span class="currency-ngn hidden">₦250,000</span>
+                            </button>
+                            <button onclick="selectAmount(1000)" class="amount-btn glass py-4 rounded-xl font-semibold transition-all hover:bg-white/20" data-amount="1000">
+                                <span class="currency-usd">$1,000</span>
+                                <span class="currency-ngn hidden">₦500,000</span>
+                            </button>
                         </div>
-                    </div>
-                    
-                    <!-- Stats Grid -->
-                    <div class="grid grid-cols-3 gap-4 mt-6">
-                        <div class="stat-card glass rounded-xl p-4">
-                            <div class="text-2xl sm:text-3xl font-bold" id="donorCount">12,847</div>
-                            <div class="text-xs sm:text-sm text-blue-200">Donors</div>
+                        
+                        <!-- Custom Amount -->
+                        <div class="flex gap-3 mb-6">
+                            <div class="relative flex-1">
+                                <span class="currency-usd absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">$</span>
+                                <span class="currency-ngn hidden absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">₦</span>
+                                <input 
+                                    type="number" 
+                                    id="customAmount" 
+                                    placeholder="Custom amount" 
+                                    class="w-full pl-8 pr-4 py-4 bg-white/10 border border-white/20 rounded-xl text-white placeholder-blue-200 focus:outline-none focus:border-white/40 transition-all"
+                                    oninput="onCustomAmount()"
+                                >
+                            </div>
                         </div>
-                        <div class="stat-card glass rounded-xl p-4">
-                            <div class="text-2xl sm:text-3xl font-bold" id="avgDonation">$221</div>
-                            <div class="text-xs sm:text-sm text-blue-200">Avg Donation</div>
+                        
+                        <!-- Donor Info -->
+                        <div class="space-y-4 mb-6">
+                            <input 
+                                type="text" 
+                                id="donorName" 
+                                placeholder="Your name (optional)" 
+                                class="w-full px-4 py-4 bg-white/10 border border-white/20 rounded-xl text-white placeholder-blue-200 focus:outline-none focus:border-white/40 transition-all"
+                            >
+                            <input 
+                                type="email" 
+                                id="donorEmail" 
+                                placeholder="Email address *" 
+                                required
+                                class="w-full px-4 py-4 bg-white/10 border border-white/20 rounded-xl text-white placeholder-blue-200 focus:outline-none focus:border-white/40 transition-all"
+                            >
                         </div>
-                        <div class="stat-card glass rounded-xl p-4">
-                            <div class="text-2xl sm:text-3xl font-bold" id="timeLeft">47</div>
-                            <div class="text-xs sm:text-sm text-blue-200">Days Left</div>
-                        </div>
+                        
+                        <!-- Donate Button -->
+                        <button 
+                            onclick="processDonation()" 
+                            id="donateBtn"
+                            class="w-full bg-white text-blue-900 py-4 rounded-xl font-bold text-lg hover:bg-blue-50 transition-all flex items-center justify-center gap-2"
+                        >
+                            <span id="btnText">Donate $<span id="btnAmount">100</span</span>
+                            <div id="btnSpinner" class="spinner hidden"></div>
+                        </button>
+                        
+                        <p class="text-center text-xs text-blue-200 mt-4">
+                            🔒 Secure payment processing. Powered by Stripe & Paystack.
+                        </p>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <!-- Donation Section -->
-        <section class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-            <div class="grid lg:grid-cols-2 gap-8">
-                <!-- Quick Donate -->
-                <div class="glass rounded-2xl p-6 sm:p-8">
-                    <h2 class="text-2xl font-bold mb-6">Quick Donate</h2>
-                    <div class="grid grid-cols-2 gap-3 mb-6">
-                        <button onclick="donate(25)" class="btn-primary bg-white/10 hover:bg-white/20 border border-white/20 py-4 rounded-xl font-semibold transition-all">
-                            $25
-                        </button>
-                        <button onclick="donate(50)" class="btn-primary bg-white/10 hover:bg-white/20 border border-white/20 py-4 rounded-xl font-semibold transition-all">
-                            $50
-                        </button>
-                        <button onclick="donate(100)" class="btn-primary bg-white/10 hover:bg-white/20 border border-white/20 py-4 rounded-xl font-semibold transition-all">
-                            $100
-                        </button>
-                        <button onclick="donate(250)" class="btn-primary bg-white/10 hover:bg-white/20 border border-white/20 py-4 rounded-xl font-semibold transition-all">
-                            $250
-                        </button>
-                        <button onclick="donate(500)" class="btn-primary bg-white/10 hover:bg-white/20 border border-white/20 py-4 rounded-xl font-semibold transition-all">
-                            $500
-                        </button>
-                        <button onclick="donate(1000)" class="btn-primary bg-white/10 hover:bg-white/20 border border-white/20 py-4 rounded-xl font-semibold transition-all">
-                            $1,000
-                        </button>
-                    </div>
-                    <div class="flex gap-3">
-                        <input type="number" id="customAmount" placeholder="Custom amount" class="flex-1 bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder-blue-200">
-                        <button onclick="donateCustom()" class="btn-primary bg-yellow-400 text-blue-900 px-6 py-3 rounded-xl font-bold hover:bg-yellow-300 transition-all">
-                            Donate
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Recent Donors -->
-                <div class="glass rounded-2xl p-6 sm:p-8">
-                    <div class="flex items-center justify-between mb-6">
-                        <h2 class="text-2xl font-bold">Recent Supporters</h2>
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 bg-green-400 rounded-full live-indicator"></span>
-                            <span class="text-green-400 text-sm">Live</span>
+                <!-- Right Column - Recent Donors (2 cols) -->
+                <div class="lg:col-span-2">
+                    <div class="glass rounded-3xl p-6 h-full">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-xl font-bold">Recent Supporters</h3>
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 bg-green-400 rounded-full live-indicator"></span>
+                                <span class="text-green-400 text-sm">Live</span>
+                            </div>
                         </div>
-                    </div>
-                    <div class="h-80 overflow-hidden relative">
-                        <div class="donor-scroll" id="donorList">
-                            <!-- Donors will be populated by JavaScript -->
+                        
+                        <div class="h-[600px] overflow-hidden relative">
+                            <div class="donor-scroll" id="donorList">
+                                <!-- Donors populated by JS -->
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        </section>
-
-        <!-- Why Donate Section -->
-        <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-            <div class="text-center mb-12">
-                <h2 class="text-3xl sm:text-4xl font-bold mb-4">Your Support Makes a Difference</h2>
-                <p class="text-blue-200 text-lg max-w-2xl mx-auto">
-                    Every dollar goes directly to powering grassroots campaigns and reaching voters.
-                </p>
-            </div>
-            
-            <div class="grid md:grid-cols-3 gap-6">
-                <div class="glass rounded-2xl p-6 text-center">
-                    <div class="w-16 h-16 bg-yellow-400/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <i data-lucide="megaphone" class="w-8 h-8 text-yellow-400"></i>
-                    </div>
-                    <h3 class="text-xl font-bold mb-2">Get Out The Vote</h3>
-                    <p class="text-blue-200 text-sm">Fund voter registration drives and mobilization efforts in key districts.</p>
-                </div>
-                
-                <div class="glass rounded-2xl p-6 text-center">
-                    <div class="w-16 h-16 bg-yellow-400/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <i data-lucide="users" class="w-8 h-8 text-yellow-400"></i>
-                    </div>
-                    <h3 class="text-xl font-bold mb-2">Build Community</h3>
-                    <p class="text-blue-200 text-sm">Support town halls and community events to engage voters.</p>
-                </div>
-                
-                <div class="glass rounded-2xl p-6 text-center">
-                    <div class="w-16 h-16 bg-yellow-400/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <i data-lucide="shield" class="w-8 h-8 text-yellow-400"></i>
-                    </div>
-                    <h3 class="text-xl font-bold mb-2">Protect Democracy</h3>
-                    <p class="text-blue-200 text-sm">Support election integrity efforts and voting rights initiatives.</p>
-                </div>
-            </div>
-        </section>
-
-        <!-- Social Proof -->
-        <section class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-            <div class="glass rounded-2xl p-8 text-center">
-                <p class="text-lg sm:text-xl italic mb-6">
-                    "This campaign represents the hope and future we all believe in. Every contribution brings us closer to real change."
-                </p>
-                <div class="flex items-center justify-center gap-4">
-                    <div class="w-12 h-12 bg-yellow-400 rounded-full flex items-center justify-center font-bold text-blue-900">
-                        JD
-                    </div>
-                    <div class="text-left">
-                        <div class="font-semibold">Jane Doe</div>
-                        <div class="text-sm text-blue-200">Campaign Volunteer</div>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <!-- Footer -->
-    <footer class="glass border-t border-white/10">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <div class="grid md:grid-cols-4 gap-8 mb-8">
-                <div>
-                    <h4 class="font-bold mb-4">CAMPAIGN 2026</h4>
-                    <p class="text-sm text-blue-200">Building a better future together.</p>
-                </div>
-                <div>
-                    <h4 class="font-bold mb-4">Quick Links</h4>
-                    <ul class="space-y-2 text-sm text-blue-200">
-                        <li><a href="#" class="hover:text-white transition-colors">About</a></li>
-                        <li><a href="#" class="hover:text-white transition-colors">Issues</a></li>
-                        <li><a href="#" class="hover:text-white transition-colors">Events</a></li>
-                        <li><a href="#" class="hover:text-white transition-colors">Volunteer</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="font-bold mb-4">Resources</h4>
-                    <ul class="space-y-2 text-sm text-blue-200">
-                        <li><a href="#" class="hover:text-white transition-colors">Press Kit</a></li>
-                        <li><a href="#" class="hover:text-white transition-colors">Policy Papers</a></li>
-                        <li><a href="#" class="hover:text-white transition-colors">FAQ</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="font-bold mb-4">Connect</h4>
-                    <div class="flex gap-4">
-                        <a href="#" class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
-                            <i data-lucide="twitter" class="w-5 h-5"></i>
-                        </a>
-                        <a href="#" class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
-                            <i data-lucide="facebook" class="w-5 h-5"></i>
-                        </a>
-                        <a href="#" class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
-                            <i data-lucide="instagram" class="w-5 h-5"></i>
-                        </a>
-                    </div>
-                </div>
-            </div>
-            <div class="border-t border-white/10 pt-8 text-center text-sm text-blue-200">
-                <p>&copy; 2026 Campaign Committee. All rights reserved. | Paid for by Campaign 2026</p>
             </div>
         </div>
-    </footer>
+    </main>
+
+    <!-- Payment Modal (for Stripe Card) -->
+    <div id="paymentModal" class="modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div class="modal-content glass-white rounded-3xl p-6 sm:p-8 w-full max-w-md">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-gray-900">Complete Payment</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            
+            <div class="mb-6">
+                <div class="text-3xl font-bold text-gray-900 text-center mb-2" id="modalAmount">$100</div>
+                <div class="text-gray-500 text-center text-sm">Campaign Donation</div>
+            </div>
+            
+            <form id="paymentForm">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Card Information</label>
+                    <div id="cardElement" class="border border-gray-200 rounded-xl"></div>
+                    <div id="cardErrors" class="text-red-500 text-sm mt-2"></div>
+                </div>
+                
+                <button 
+                    type="submit" 
+                    id="submitPayment"
+                    class="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition-all"
+                >
+                    Pay Now
+                </button>
+            </form>
+        </div>
+    </div>
 
     <!-- Toast Container -->
     <div id="toastContainer" class="fixed bottom-4 right-4 z-50"></div>
@@ -384,34 +407,48 @@
         lucide.createIcons();
         
         // State
+        let selectedAmount = 100;
+        let paymentMethod = 'card'; // 'card' or 'paystack'
         let totalRaised = 2847392;
         let donorCount = 12847;
         const goal = 5000000;
+        const exchangeRate = 500; // 1 USD = 500 NGN (approximate)
         let donors = [];
+        let stripe = null;
+        let cardElement = null;
         
-        // Generate random donor names
-        const firstNames = ['Sarah', 'Michael', 'Emma', 'David', 'Lisa', 'James', 'Emily', 'John', 'Jessica', 'Robert', 'Jennifer', 'William', 'Ashley', 'Daniel', 'Amanda'];
-        const lastNames = ['S.', 'J.', 'M.', 'K.', 'R.', 'T.', 'W.', 'H.', 'D.', 'C.', 'B.', 'A.', 'L.', 'G.', 'P.'];
-        const cities = ['New York, NY', 'Los Angeles, CA', 'Chicago, IL', 'Houston, TX', 'Phoenix, AZ', 'Philadelphia, PA', 'San Antonio, TX', 'San Diego, CA', 'Dallas, TX', 'San Jose, CA'];
+        // Initialize Stripe (replace with your publishable key)
+        // stripe = Stripe('pk_test_your_publishable_key');
         
-        function generateDonor() {
-            const first = firstNames[Math.floor(Math.random() * firstNames.length)];
-            const last = lastNames[Math.floor(Math.random() * lastNames.length)];
-            const city = cities[Math.floor(Math.random() * cities.length)];
-            const amount = [25, 50, 100, 250, 500, 1000, 25, 50, 100, 50][Math.floor(Math.random() * 10)];
-            return { name: `${first} ${last}`, city, amount, time: 'Just now' };
+        // Generate realistic donor data
+        const firstNames = ['Ade', 'Chioma', 'Emmanuel', 'Fatima', 'Gbenga', 'Halima', 'Ibrahim', 'Joy', 'Kunle', 'Lola', 'Mohammed', 'Ngozi', 'Olumide', 'Peace', 'Quadri'];
+        const cities = ['Lagos', 'Abuja', 'Kano', 'Ibadan', 'Port Harcourt', 'Benin City', 'Kaduna', 'Enugu', 'Aba', 'Onitsha'];
+        
+        function generateInitialDonors() {
+            for (let i = 0; i < 15; i++) {
+                const amount = [25, 50, 100, 100, 250, 500, 1000][Math.floor(Math.random() * 7)];
+                donors.push({
+                    name: firstNames[Math.floor(Math.random() * firstNames.length)],
+                    city: cities[Math.floor(Math.random() * cities.length)],
+                    amount: amount,
+                    time: generateTimeAgo(i * 2),
+                    isNew: false
+                });
+            }
+            renderDonors();
         }
         
-        // Initialize donors
-        for (let i = 0; i < 20; i++) {
-            donors.push(generateDonor());
+        function generateTimeAgo(minutes) {
+            if (minutes < 60) return `${minutes}m ago`;
+            if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
+            return `${Math.floor(minutes / 1440)}d ago`;
         }
         
-        // Render donor list
+        // Render donors
         function renderDonors() {
             const list = document.getElementById('donorList');
             const html = donors.map(donor => `
-                <div class="flex items-center gap-4 p-4 border-b border-white/10 hover:bg-white/5 transition-all">
+                <div class="flex items-center gap-4 p-4 border-b border-white/10 ${donor.isNew ? 'bg-white/5' : ''}">
                     <div class="w-10 h-10 bg-yellow-400/20 rounded-full flex items-center justify-center flex-shrink-0">
                         <span class="text-yellow-400 font-bold text-sm">${donor.name.charAt(0)}</span>
                     </div>
@@ -420,7 +457,7 @@
                         <div class="text-xs text-blue-200">${donor.city}</div>
                     </div>
                     <div class="text-right">
-                        <div class="font-bold text-yellow-400">$${donor.amount}</div>
+                        <div class="font-bold text-yellow-400">$${donor.amount.toLocaleString()}</div>
                         <div class="text-xs text-blue-200">${donor.time}</div>
                     </div>
                 </div>
@@ -428,60 +465,169 @@
             list.innerHTML = html + html; // Duplicate for seamless scroll
         }
         
-        renderDonors();
-        
         // Update display
         function updateDisplay() {
-            const percentage = Math.round((totalRaised / goal) * 100);
+            const percentage = Math.min(100, Math.round((totalRaised / goal) * 100));
             document.getElementById('counterValue').textContent = totalRaised.toLocaleString();
+            document.getElementById('ngnValue').textContent = (totalRaised * exchangeRate).toLocaleString();
             document.getElementById('progressBar').style.width = percentage + '%';
             document.getElementById('percentageText').textContent = percentage + '%';
             document.getElementById('donorCount').textContent = donorCount.toLocaleString();
-            document.getElementById('avgDonation').textContent = '$' + Math.round(totalRaised / donorCount);
+            document.getElementById('avgDonation').textContent = '$' + Math.round(totalRaised / donorCount).toLocaleString();
+            document.getElementById('topDonation').textContent = '$' + Math.max(...donors.map(d => d.amount), 1000).toLocaleString();
         }
         
-        // Simulate live donations
-        function simulateDonation() {
-            const amount = [25, 50, 100, 250, 500][Math.floor(Math.random() * 5)];
-            totalRaised += amount;
-            donorCount++;
+        // Select amount
+        function selectAmount(amount) {
+            selectedAmount = amount;
+            document.getElementById('customAmount').value = '';
+            updateAmountButtons();
+            updateButtonText();
+        }
+        
+        function onCustomAmount() {
+            const value = parseInt(document.getElementById('customAmount').value);
+            if (value > 0) {
+                selectedAmount = value;
+                document.querySelectorAll('.amount-btn').forEach(btn => btn.classList.remove('selected'));
+            }
+            updateButtonText();
+        }
+        
+        function updateAmountButtons() {
+            document.querySelectorAll('.amount-btn').forEach(btn => {
+                btn.classList.toggle('selected', parseInt(btn.dataset.amount) === selectedAmount);
+            });
+        }
+        
+        // Set payment method
+        function setPaymentMethod(method) {
+            paymentMethod = method;
+            document.getElementById('cardBtn').classList.toggle('active', method === 'card');
+            document.getElementById('paystackBtn').classList.toggle('active', method === 'paystack');
             
-            const newDonor = generateDonor();
-            newDonor.amount = amount;
-            donors.unshift(newDonor);
-            if (donors.length > 20) donors.pop();
-            renderDonors();
-            updateDisplay();
+            // Toggle currency displays
+            document.querySelectorAll('.currency-usd').forEach(el => el.classList.toggle('hidden', method === 'paystack'));
+            document.querySelectorAll('.currency-ngn').forEach(el => el.classList.toggle('hidden', method !== 'paystack'));
             
-            // Show toast
-            showToast(`${newDonor.name} donated $${amount}!`);
+            updateButtonText();
         }
         
-        // Donate function
-        function donate(amount) {
-            totalRaised += amount;
-            donorCount++;
-            updateDisplay();
-            showToast(`Thank you for your $${amount} donation!`);
-            createConfetti();
+        function updateButtonText() {
+            const amount = paymentMethod === 'paystack' ? (selectedAmount * exchangeRate).toLocaleString() : selectedAmount.toLocaleString();
+            const symbol = paymentMethod === 'paystack' ? '₦' : '$';
+            document.getElementById('btnAmount').textContent = symbol + amount;
         }
         
-        function donateCustom() {
-            const amount = parseInt(document.getElementById('customAmount').value);
-            if (amount && amount > 0) {
-                donate(amount);
-                document.getElementById('customAmount').value = '';
+        // Process donation
+        function processDonation() {
+            const email = document.getElementById('donorEmail').value;
+            if (!email || !email.includes('@')) {
+                showToast('Please enter a valid email address', 'error');
+                return;
+            }
+            
+            document.getElementById('btnText').classList.add('hidden');
+            document.getElementById('btnSpinner').classList.remove('hidden');
+            
+            if (paymentMethod === 'card') {
+                // Open Stripe modal
+                setTimeout(() => {
+                    document.getElementById('modalAmount').textContent = '$' + selectedAmount.toLocaleString();
+                    document.getElementById('paymentModal').classList.add('open');
+                    document.getElementById('btnText').classList.remove('hidden');
+                    document.getElementById('btnSpinner').classList.add('hidden');
+                }, 500);
+            } else {
+                // Paystack payment
+                payWithPaystack(email);
             }
         }
         
+        // Paystack Integration
+        function payWithPaystack(email) {
+            const amountInKobo = selectedAmount * exchangeRate * 100; // Convert to kobo
+            
+            // For demo, simulate successful payment
+            setTimeout(() => {
+                completeDonation({
+                    name: document.getElementById('donorName').value || 'Anonymous',
+                    amount: selectedAmount * exchangeRate,
+                    email: email,
+                    method: 'paystack'
+                });
+                document.getElementById('btnText').classList.remove('hidden');
+                document.getElementById('btnSpinner').classList.add('hidden');
+            }, 1500);
+            
+            /* Uncomment for real Paystack integration
+            const handler = PaystackPop.setup({
+                key: 'pk_test_your_paystack_key',
+                email: email,
+                amount: amountInKobo,
+                currency: 'NGN',
+                ref: 'DONATION_' + Math.floor(Math.random() * 1000000),
+                callback: function(response) {
+                    completeDonation({
+                        name: document.getElementById('donorName').value || 'Anonymous',
+                        amount: selectedAmount * exchangeRate,
+                        email: email,
+                        method: 'paystack',
+                        reference: response.reference
+                    });
+                },
+                onClose: function() {
+                    document.getElementById('btnText').classList.remove('hidden');
+                    document.getElementById('btnSpinner').classList.add('hidden');
+                }
+            });
+            handler.openIframe();
+            */
+        }
+        
+        // Complete donation
+        function completeDonation(donation) {
+            // Update totals
+            const amountInUSD = donation.method === 'paystack' ? donation.amount / exchangeRate : donation.amount;
+            totalRaised += amountInUSD;
+            donorCount++;
+            
+            // Add to donors list
+            donors.unshift({
+                name: donation.name,
+                city: cities[Math.floor(Math.random() * cities.length)],
+                amount: Math.round(amountInUSD),
+                time: 'Just now',
+                isNew: true
+            });
+            if (donors.length > 20) donors.pop();
+            
+            renderDonors();
+            updateDisplay();
+            
+            // Show success
+            showToast(`Thank you ${donation.name}! $${Math.round(amountInUSD)} donation received.`, 'success');
+            createConfetti();
+            
+            // Reset form
+            document.getElementById('donorName').value = '';
+            document.getElementById('donorEmail').value = '';
+            closeModal();
+        }
+        
+        // Modal functions
+        function closeModal() {
+            document.getElementById('paymentModal').classList.remove('open');
+        }
+        
         // Toast notification
-        function showToast(message) {
+        function showToast(message, type = 'success') {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
-            toast.className = 'toast glass rounded-xl px-6 py-4 mb-2 flex items-center gap-3';
+            toast.className = `toast glass rounded-xl px-6 py-4 mb-2 flex items-center gap-3 ${type === 'error' ? 'border-red-400' : 'border-green-400'}`;
             toast.innerHTML = `
-                <span class="w-2 h-2 bg-green-400 rounded-full"></span>
-                <span>${message}</span>
+                <span class="w-2 h-2 ${type === 'error' ? 'bg-red-400' : 'bg-green-400'} rounded-full"></span>
+                <span class="text-sm">${message}</span>
             `;
             container.appendChild(toast);
             setTimeout(() => toast.remove(), 5000);
@@ -489,8 +635,8 @@
         
         // Confetti effect
         function createConfetti() {
-            const colors = ['#fbbf24', '#60a5fa', '#f472b6', '#34d399'];
-            for (let i = 0; i < 30; i++) {
+            const colors = ['#fbbf24', '#60a5fa', '#34d399', '#f472b6'];
+            for (let i = 0; i < 50; i++) {
                 const confetti = document.createElement('div');
                 confetti.className = 'confetti';
                 confetti.style.left = Math.random() * 100 + 'vw';
@@ -514,11 +660,46 @@
         `;
         document.head.appendChild(style);
         
-        // Simulate live donations every 5-15 seconds
-        setInterval(simulateDonation, 5000 + Math.random() * 10000);
+        // Simulate incoming donations
+        function simulateDonation() {
+            const amount = [25, 50, 100, 250, 500][Math.floor(Math.random() * 5)];
+            totalRaised += amount;
+            donorCount++;
+            
+            const newDonor = {
+                name: firstNames[Math.floor(Math.random() * firstNames.length)],
+                city: cities[Math.floor(Math.random() * cities.length)],
+                amount: amount,
+                time: 'Just now',
+                isNew: true
+            };
+            
+            donors.unshift(newDonor);
+            if (donors.length > 20) donors.pop();
+            
+            renderDonors();
+            updateDisplay();
+            
+            // Show toast for large donations
+            if (amount >= 250) {
+                showToast(`${newDonor.name} just donated $${amount}!`);
+            }
+        }
         
-        // Initial display
+        // Simulate donations every 10-20 seconds
+        setInterval(simulateDonation, 10000 + Math.random() * 10000);
+        
+        // Initialize
+        generateInitialDonors();
         updateDisplay();
+        updateButtonText();
+        
+        // Close modal on outside click
+        document.getElementById('paymentModal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('paymentModal')) {
+                closeModal();
+            }
+        });
     </script>
 </body>
 </html>
